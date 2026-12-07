@@ -67,7 +67,8 @@ wait_for_ecu() {
 }
 
 echo "== 启动 ECU (vcan1) =="
-"$WORK/can-node/ecu-server" --if vcan1 --seconds 300 >"$ECU_LOG" 2>&1 &
+"$WORK/can-node/ecu-server" --if vcan1 --seconds 300 \
+    --nvm "$TMP/ecu-nvm.bin" >"$ECU_LOG" 2>&1 &
 pids+=($!)
 wait_for_ecu
 echo "   就绪"
