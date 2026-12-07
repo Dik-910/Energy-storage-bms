@@ -6,8 +6,9 @@
     direct   tester 与 ECU 同一条总线，中间没有网关
     gateway  tester 在 vcan0，can-gateway 把 0x7E0 转发到 vcan1 的 ECU
 
-两次测量之差即网关引入的转发开销。默认请求 3E 00（TesterPresent），
-ECU 回 7E 00，一问一答都是单帧，测量结果不含 ISO-TP 分段与流控。
+两次测量之差即网关引入的转发开销。默认请求 `3E 00`（TesterPresent），
+ECU 回 `7E 00`，一问一答都是单帧，测量结果不含 ISO-TP 分段与流控。
+`--payload` 只给 UDS 数据，单帧的 PCI 字节由脚本按长度补齐。
 
 用法：
 
@@ -89,19 +90,21 @@ class BackgroundLoad(threading.Thread):
         self.bus = can.Bus(interface=interface, channel=iface)
         self.msg = can.Message(arbitration_id=can_id, data=payload, is_extended_id=False)
         self.interval = 1.0 / fps
-        self._stop = threading.Event()
+        self._stop_evt = threading.Event()
+        self.sent = 0
 
     def run(self):
         next_at = time.perf_counter()
-        while not self._stop.is_set():
+        while not self._stop_evt.is_set():
             self.bus.send(self.msg)
+            self.sent += 1
             next_at += self.interval
             delay = next_at - time.perf_counter()
             if delay > 0:
                 time.sleep(delay)
 
     def stop(self):
-        self._stop.set()
+        self._stop_evt.set()
 
 
 def main():
@@ -110,7 +113,7 @@ def main():
     ap.add_argument("--bus", default="socketcan", help="python-can 接口类型，调试可用 virtual")
     ap.add_argument("--tx", default=hex(DEFAULT_TX), help="请求 ID")
     ap.add_argument("--rx", default=hex(DEFAULT_RX), help="响应 ID")
-    ap.add_argument("--payload", default=DEFAULT_PAYLOAD, help="请求数据（hex，不含填充）")
+    ap.add_argument("--payload", default=DEFAULT_PAYLOAD, help="UDS 请求数据（hex），不含 ISO-TP 头与填充")
     ap.add_argument("--count", type=int, default=500, help="有效样本数")
     ap.add_argument("--warmup", type=int, default=20, help="预热次数，结果丢弃")
     ap.add_argument("--timeout-ms", type=int, default=DEFAULT_TIMEOUT_MS)
@@ -123,7 +126,11 @@ def main():
     tx_id = parse_can_id(args.tx)
     rx_id = parse_can_id(args.rx)
     load_id = parse_can_id(args.load_id)
-    payload = bytes.fromhex(args.payload)
+    uds = bytes.fromhex(args.payload)
+    if not uds or len(uds) > 7:
+        print("--payload 是 UDS 数据，长度 1..7 字节，不含 ISO-TP 头", file=sys.stderr)
+        return 2
+    payload = bytes([len(uds)]) + uds
     timeout_s = args.timeout_ms / 1000.0
 
     try:
@@ -145,6 +152,8 @@ def main():
 
     samples = []
     timeouts = 0
+    load_actual_fps = 0
+    load_started = time.perf_counter()
     try:
         total = args.warmup + args.count
         for i in range(total):
@@ -159,6 +168,8 @@ def main():
         if load is not None:
             load.stop()
             load.join(timeout=1.0)
+            elapsed = time.perf_counter() - load_started
+            load_actual_fps = round(load.sent / elapsed) if elapsed > 0 else 0
         bus.shutdown()
 
     stats = summarize(samples)
@@ -167,6 +178,7 @@ def main():
         "iface": args.iface,
         "payload": args.payload.upper(),
         "load_fps": args.load_fps,
+        "load_actual_fps": load_actual_fps,
         "requested": args.count,
         "timeouts": timeouts,
         **{k: round(v, 3) for k, v in stats.items()},
@@ -175,7 +187,7 @@ def main():
     print(f"{'label':<12} {result['label']}")
     print(f"{'iface':<12} {result['iface']}")
     print(f"{'payload':<12} {result['payload']}   (tx {args.tx} / rx {args.rx})")
-    print(f"{'load':<12} {result['load_fps']} fps")
+    print(f"{'load':<12} 目标 {result['load_fps']} fps / 实际 {load_actual_fps} fps")
     print(f"{'samples':<12} {stats['count']} ok / {timeouts} timeout")
     if stats["count"]:
         print()
