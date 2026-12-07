@@ -1,4 +1,4 @@
-# battery-monitoring-system
+# energy-storage-bms
 
 工商业储能电池簇监控系统。**本仓库是系统入口，不含产品代码**——四个子仓库组成一条
 从电芯采样到上位机诊断的完整链路，全部可在一台 Linux 机器上复现，不需要电池、
