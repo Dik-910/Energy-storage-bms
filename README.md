@@ -1,5 +1,7 @@
 # energy-storage-bms
 
+[![ci](https://github.com/Dik-910/energy-storage-bms/actions/workflows/ci.yml/badge.svg)](https://github.com/Dik-910/energy-storage-bms/actions/workflows/ci.yml)
+
 工商业储能电池簇监控系统。四个子仓库组成一条从电芯采样到上位机诊断的完整链路，
 可在一台 Linux 主机上复现。
 
