@@ -1,5 +1,6 @@
 metrics.jsonl
 *.log
 .ecu-nvm.bin
+.node-nvm.bin
 __pycache__/
 *.pyc
